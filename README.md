@@ -2,12 +2,12 @@
 
 每天自动完成极氪 App 的 **签到 → 上报步数 → 做任务（阅读文章 / 每周点赞）→ 领取奖励（碎片 / 能量球 / 极值）**。
 
-一套逻辑，五个平台可用：**Quantumult X / Loon / Stash / Egern / 青龙**（同一份 `zeekr.js` 在 Surge、Node.js 上也能跑）。
+一套逻辑，六个平台可用：**Quantumult X / Loon / Stash / Egern / Shadowrocket（小火箭）/ 青龙**（同一份 `zeekr.js` 在 Surge、Node.js 上也能跑）。
 跑在手机上（代理客户端）或服务器上（青龙），**不需要手机常开**。
 
 | 客户端 | 用哪个脚本 | 原始地址（raw） |
 |---|---|---|
-| Quantumult X / Loon / Stash / Surge / Node | `zeekr.js` | `https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/dist/zeekr.js` |
+| Quantumult X / Loon / Stash / Surge / Shadowrocket / Node | `zeekr.js` | `https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/dist/zeekr.js` |
 | Egern | `zeekr.egern.js` | `https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/dist/zeekr.egern.js` |
 | 青龙 / 任意 Node.js ≥ 14 | `zeekr.qinglong.js` | `https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/dist/zeekr.qinglong.js` |
 
@@ -20,7 +20,7 @@
 ## 特性
 
 - **零依赖纯 JS**：SHA1 签名、base64（步数 secret 要套 6 层，与解码后的手机请求字段一致）都是手写实现，
-  QX/Loon/Stash 这类没有 `crypto` / `Buffer` 的运行环境照样跑。
+  QX/Loon/Stash/Shadowrocket 这类没有 `crypto` / `Buffer` 的运行环境照样跑。
 - **签到 + 步数 + 任务 + 领取**全套：阅读文章、每周点赞（自动判断本周是否已完成、
   只在需要时点一次）、能量球 / 极值 / 碎片领取。
 - **处理「奖励延迟入账」**：极氪的碎片/能量球是任务做完后 **1~3 分钟**才到账的。
@@ -35,13 +35,14 @@
 
 ---
 
-## 抓取 Token 开关（Loon / QX / Surge）
+## 抓取 Token 开关（Loon / QX / Surge / Shadowrocket）
 
 关闭抓取只停止新 Token 的捕获、存储写入及抓取/调试通知，**不删除已保存 Token，不影响已有签到定时**。需要更新 Token 时重新打开。首次抓取仍需 HTTPS 解密和受信任的 CA。
 
 - **Loon**：刷新/重新导入最新 `configs/loon.plugin`，在插件参数里切换「抓取 Token」（默认开启）；只控制请求/响应抓取规则，六条 cron 不绑定此开关。保存后重新加载配置，必要时重连 VPN。
 - **QX**：采用独立的「极氪Token抓取」重写资源，在重写资源列表开/关该资源。`configs/qx.conf` 已改为引用它，六条签到仍在 `task_local`。旧版的本地抓取行必须先移除或注释，**不能只关闭新资源、却保留旧抓取规则**。不要关闭所有重写或整个任务系统。
 - **Surge**：添加下面的独立抓取模块，成功后关闭**这个抓取模块**即可；模块不包含签到定时，保留已有签到任务。旧的同域名抓取脚本先停用，避免重复。无需假设 Surge 有与 Loon 相同的自定义开关界面。
+- **Shadowrocket**：抓取与签到在同一个模块里，把 `极氪抓Token` 整行删掉或注释即停止抓取；六条 cron 不受影响。排查时把该行 argument 改成 `ZEEKR_CAPDEBUG=true`（每命中一条请求弹一条通知），确认规则生效后改回。
 
 Loon 插件：
 ```
@@ -69,6 +70,7 @@ https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/configs/surge-cap
 | Quantumult X | [`configs/qx.conf`](configs/qx.conf) | 把 `[mitm]` / `[rewrite_local]` / `[task_local]` 三段并进你的 QX 配置 |
 | **Loon** | [`configs/loon.plugin`](configs/loon.plugin) | **Loon → 配置 → 插件 → 右上角 + → 粘贴上面的插件 URL**（必须是插件文件，首行要有 `#!name`，否则 Loon 加载不出来）。想并进自己的配置就用 [`configs/loon-snippet.conf`](configs/loon-snippet.conf) |
 | Stash | [`configs/stash.yaml`](configs/stash.yaml) | 存成 `xxx.stoverride` 当覆写，或把 `http` / `cron` / `script-providers` 段并进配置 |
+| **Shadowrocket** | [`configs/shadowrocket.conf`](configs/shadowrocket.conf) | **Shadowrocket → 配置 → 模块 → 右上角 + → 粘贴模块 URL**（`[Script]` 里已含抓取 + 六条 `cronexpr` 定时；`[MITM]` 带 `%APPEND%`，不会覆盖主配置） |
 | **Egern** | [`configs/egern.yaml`](configs/egern.yaml) | **Egern → 模块 → 右上角 + → 粘贴上面的模块 URL**（是模块文件，带 `name`/`description` 元数据；不要整段贴到别处，YAML 里正则必须单引号） |
 | 青龙 | [`configs/qinglong.md`](configs/qinglong.md) | 一个仓库订阅自动添加六条独立任务，详见下方青龙教程 |
 
@@ -84,6 +86,12 @@ https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/configs/loon.plug
 https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/configs/egern.yaml
 ```
 
+**Shadowrocket 模块**（直接贴进 Shadowrocket 的模块页）：
+
+```
+https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/configs/shadowrocket.conf
+```
+
 **QX / Stash** 用 `configs/qx.conf`、`configs/stash.yaml` 里的内容（地址已经填好，直接复制）。
 
 国内更快的镜像（jsDelivr，把 `raw.githubusercontent.com/m20104600/zeekr-checkin/main` 换成
@@ -94,7 +102,7 @@ https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/configs/egern.yam
 Token 的声明到期日不保证服务器始终接受，请勿公开凭据。
 
 - **Egern**：刷新/重新导入最新模块，在模块设置 →「手动 Token（可选）」粘贴完整 Token；有效手填值优先，留空/占位符则用抓取存储。修改后断开重连 VPN。设置页不会被脚本自动回写。
-- **QX/Loon/Stash**：可手填 `ZEEKR_TOKEN`，也可继续开启 MITM、信任 CA 证书，并启用配置里的抓取规则；打开本人极氪 App 后自动保存 Token。
+- **QX/Loon/Stash/Shadowrocket**：可手填 `ZEEKR_TOKEN`，也可继续开启 MITM、信任 CA 证书，并启用配置里的抓取规则；打开本人极氪 App 后自动保存 Token。
 - **青龙**：在「环境变量」中保存 `ZEEKR_TOKEN`；多账号用 `ZEEKR_TOKEN_1`、`ZEEKR_TOKEN_2`。青龙不会从手机自动抓取，完整步骤见下面的订阅教程。
 
 **手机脚本每次只执行首个账号**；手填 Token 优先于抓取存储的 Token，不是新增第二个同时运行的账号。青龙支持多账号。不要在手机的同一个输入框粘贴多个 Token。
@@ -215,6 +223,7 @@ Egern「抓取 Token」开启时才抓取、存储和通知；关闭时连调试
 QX   : script-path=.../zeekr.js#TOKEN=Bearer eyJ...&TAG=凌晨场
 Loon : argument="TOKEN=Bearer eyJ...,TAG=凌晨场"
 Stash: argument: '{"ZEEKR_TOKEN":"Bearer eyJ...","ZEEKR_TAG":"凌晨场"}'
+Shadowrocket: argument=ZEEKR_TOKEN=Bearer%20eyJ...&ZEEKR_TAG=凌晨场   （空格用 %20，脚本会自动解码）
 Egern: env: { ZEEKR_TOKEN: "Bearer eyJ...", ZEEKR_TAG: "凌晨场" }
 青龙 : 环境变量 ZEEKR_TOKEN；六个订阅入口自带模式/标签，无需全局 MODE/TAG
 ```
@@ -225,11 +234,11 @@ Egern: env: { ZEEKR_TOKEN: "Bearer eyJ...", ZEEKR_TAG: "凌晨场" }
 
 ```
 ├── dist/                  ★成品脚本（客户端引用这三个）
-│   ├── zeekr.js           QX / Loon / Stash / Surge / Node
+│   ├── zeekr.js           QX / Loon / Stash / Surge / Shadowrocket / Node
 │   ├── zeekr.egern.js     Egern（ES Module + ctx API）
 │   └── zeekr.qinglong.js  青龙（多账号 + sendNotify + 无 fetch 时 https 兜底）
 ├── qinglong/              六个自包含订阅入口（面板自动生成可编辑任务）
-├── configs/               各客户端配置（qx.conf / loon.plugin / loon-snippet.conf / stash.yaml / egern.yaml / qinglong.md）
+├── configs/               各客户端配置（qx.conf / loon.plugin / loon-snippet.conf / stash.yaml / shadowrocket.conf / egern.yaml / qinglong.md）
 ├── parts/core.js          核心逻辑（运行时无关）
 ├── tpl/{classic,egern,qinglong}.js   三个模板，含 /*__CORE__*/ 占位
 ├── build.py               把 core 内联进模板 → dist/，并做 node --check
@@ -273,6 +282,7 @@ python3 tests/configs-check.py  # 需 PyYAML
 | `❌ 查询可领取奖品失败: 登录已失效` | 可能是过期、撤销或签发平台不匹配；先更新脚本并核对平台，再获取自己的新 Token，不要仅凭到期时间判断有效性 |
 | `❌ JWT 里没有设备 ID` | Token 复制不完整（应是 `Bearer eyJ...` 三段） |
 | 抓不到 Token | MITM 没开 / CA 没信任 / 域名不在 MITM 列表；QX 需 `[rewrite_local]` + `[mitm]` 配套。仍抓不到就把正则放宽为整域名（片段里有注释写法） |
+| Shadowrocket 抓不到 Token | 确认模块已启用、HTTPS 解密已开启且证书已信任；抓取行的 `pattern` 是**裸正则**（不带 `/.../` 定界符）；把该行 `argument` 改成 `ZEEKR_CAPDEBUG=true` 后打开极氪 App，看是否每条命中请求都弹通知 |
 | 客户端提示脚本超时 | 用默认 `MODE=all`（约 10~25 秒），别用 `POLL=1`；QX 建议拆成 `sign` + `claim` 两条 |
 | App 里还留着没领的碎片 | 手动跑一次 `MODE=claim`；或改 `POLL=1` 并放宽 timeout |
 | 一直是 `⏳ 减碳2000g` | 正常。这项要靠当天真开车/充电产生减碳，脚本只能「达标就领」 |
@@ -306,6 +316,8 @@ python3 tests/configs-check.py  # 需 PyYAML
 图片需在青龙运行环境安装 Python 3、Pillow 和中文字体，并设置 `TG_BOT_TOKEN`、`TG_USER_ID`（也支持 `ZEEKR_TG_BOT_TOKEN`、`ZEEKR_TG_CHAT_ID`）；可使用青龙现有 `TG_PROXY_HOST` / `TG_PROXY_PORT` / `TG_PROXY_AUTH`。可在青龙环境运行仓库 `tools/setup_qinglong_chart.py` 安装隔离依赖和校验字体，默认放在 `/ql/data/scripts/.zeekr-chart-runtime`；自定义目录用 `ZEEKR_CHART_HOME`，字体文件或 Python 路径可分别通过 `ZEEKR_CHART_FONT`、`ZEEKR_CHART_PYTHON` 指定。不具备图片条件时会回退文字，不影响签到。
 
 ## 更新记录
+
+- 2026-12-10 · v3.5.2：新增 **Shadowrocket（小火箭）** 支持 —— `[Script]` 模块文件 `configs/shadowrocket.conf`（抓取 + 六条 `cronexpr` 定时，`wake-system` 到点唤醒），经典脚本识别 `$rocket` 并固定走原生 `$httpClient`（不误用 `$task`），cron/抓取/通知/持久化存储全链路已离线回归。其他客户端行为不变，刷新脚本即可，无需重导配置。
 
 - 2026-12-09 · v3.5.1：能量球积攒默认关闭，待领能量球不再等待 2000g；已有显式 `WALKTHRESHOLD` 配置仍生效。需要积攒时可设置为 `2000`；六场定时不变，刷新脚本即可，无需重导配置。
 

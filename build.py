@@ -92,7 +92,7 @@ def check(path: pathlib.Path, esm: bool = False) -> bool:
     cleanup = None
     if esm:
         target = path.with_suffix(".mjs")
-        target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+        target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
         cleanup = target
     r = subprocess.run(
         ["node", "--check", str(target)], capture_output=True, text=True
@@ -132,7 +132,7 @@ def main() -> int:
         out = out.replace("/*__QL_CHART__*/null", chart_source)
         out = out.replace("/*__QL_SCHEDULE__*/null", "null")
         path = dist / out_name
-        path.write_text(out, encoding="utf-8")
+        path.write_text(out, encoding="utf-8", newline="\n")
         leak = "__ZEEKR_SECRET__" in out
         print(f"写入 {path} ({len(out)} 字节, {out.count(chr(10)) + 1} 行)"
               + ("  ⚠️ 占位符未替换！" if leak else ""))
@@ -156,7 +156,7 @@ def main() -> int:
         out = out.replace("/*__QL_CHART_NOTIFY__*/", chart_notify)
         out = out.replace("/*__QL_CHART__*/null", chart_source)
         target = ql_dir / filename
-        target.write_text(out, encoding="utf-8")
+        target.write_text(out, encoding="utf-8", newline="\n")
         print(f"写入 {target}: {cron}, MODE={mode}")
         ok = check(target) and ok
 

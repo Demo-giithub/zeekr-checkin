@@ -43,6 +43,9 @@ RE_LOON_BROAD = _loon_re(_LOON_HOST)
 RE_STASH = r"^https://api-gw-toc\.zeekrlife\.com/" + EP
 RE_STASH_BROAD = r"^https://api-gw-toc\.zeekrlife\.com/"
 RE_STASH_NARROW_FULL = RE_STASH + r"$"
+# Shadowrocket 的 [Script] pattern 与 Surge/Stash 同属「不带定界符的裸正则」，
+# 直接用 RE_STASH_BROAD 即可；这里单独命名，避免以后改一个串到另一个。
+RE_SR_BROAD = RE_STASH_BROAD
 
 HEADER = f"""# ══════════════════════════════════════════════════════════════════════
 # 极氪签到 · {{client}}
@@ -249,6 +252,47 @@ script-providers:
 # * 想一次跑完：argument 里加 "ZEEKR_POLL":"1" 并把 timeout 提到 420。
 """
 
+# ─────────────────────────────── Shadowrocket（小火箭）───────────────────────────────
+# 模块文件：Shadowrocket → 配置 → 模块 → 右上角 + → 粘贴本文件 URL。
+# [Script] 行语法取自官方群组维护的使用手册与真实在用的社区配置：
+#   cron   : type=cron,cronexpr="分 时 日 月 周",timeout=秒,wake-system=true
+#   HTTP   : type=http-request,pattern=裸正则,script-path=...,timeout=秒
+#   argument: 查询串（k=v&k=v）或 JSON 字符串，脚本里用 $argument 读取
+# 模块里的 [MITM] 必须带 %APPEND%，否则会覆盖用户主配置里已有的 MITM 列表。
+sr = f"""#!name=极氪签到
+#!desc=极氪 App 每日自动签到：签到 / 上报步数 / 阅读文章 / 每周点赞 / 领取碎片·能量球·极值
+#!author=m20104600
+#!homepage=https://github.com/m20104600/zeekr-checkin
+""" + HEADER.format(client="Shadowrocket（小火箭）模块 —— 配置 > 模块 > 右上角 + > 粘贴本文件 URL") + f"""
+[Script]
+# ① 自动抓 Token（打开极氪 App 时触发；抓到后通知里会附完整 Token）
+#    pattern 是裸正则（不带 /.../ 定界符）；只想匹配「用户信息」接口可换成窄版：
+#    {RE_STASH}
+极氪抓Token = type=http-request,pattern={RE_SR_BROAD},script-path={REPO}/zeekr.js,timeout=20,argument=ZEEKR_CAPTURE=true,enable=true
+
+# ② 三场签到（单次约 10~25 秒）+ 每场 10 分钟后的「只领取」补领
+#    cronexpr 是 5 段「分 时 日 月 周」，按设备本地时间（北京时间）。
+#    timeout 是脚本执行上限（秒）；想用 POLL=1 一次跑完就把它提到 420。
+极氪签到·凌晨场 = type=cron,cronexpr="1 0 * * *",script-path={REPO}/zeekr.js,timeout=60,wake-system=true,argument=ZEEKR_TAG=凌晨场,enable=true
+极氪签到·凌晨补领 = type=cron,cronexpr="10 0 * * *",script-path={REPO}/zeekr.js,timeout=60,wake-system=true,argument=ZEEKR_MODE=claim&ZEEKR_TAG=凌晨场·补领,enable=true
+极氪签到·早间场 = type=cron,cronexpr="10 8 * * *",script-path={REPO}/zeekr.js,timeout=60,wake-system=true,argument=ZEEKR_TAG=早间场,enable=true
+极氪签到·早间补领 = type=cron,cronexpr="20 8 * * *",script-path={REPO}/zeekr.js,timeout=60,wake-system=true,argument=ZEEKR_MODE=claim&ZEEKR_TAG=早间场·补领,enable=true
+极氪签到·晚间场 = type=cron,cronexpr="30 21 * * *",script-path={REPO}/zeekr.js,timeout=60,wake-system=true,argument=ZEEKR_TAG=晚间场,enable=true
+极氪签到·晚间补领 = type=cron,cronexpr="40 21 * * *",script-path={REPO}/zeekr.js,timeout=60,wake-system=true,argument=ZEEKR_MODE=claim&ZEEKR_TAG=晚间场·补领,enable=true
+
+# 说明：
+# * Shadowrocket 的 cron 到点会请系统唤醒脚本（wake-system=true）；App 无需常驻前台。
+# * Token 首选自动抓取：开着 MITM 打开一次极氪 App 即可，之后定时任务不用填 Token。
+# * 想手填 Token（不开抓取）：编辑本模块纯文本，在每条 cron 的 argument 里加上
+#   ZEEKR_TOKEN=...（Bearer 后的整串；空格建议写成 %20，脚本会自动解码）。
+# * 不想要自动抓取：把「极氪抓Token」整行删掉或注释；已保存的 Token 和签到定时不受影响。
+# * 排查抓取：给抓取行加 &ZEEKR_CAPDEBUG=true（或把 argument 改成 ZEEKR_CAPDEBUG=true），
+#   每命中一条请求都会弹通知，确认规则生效后记得去掉。
+
+[MITM]
+hostname = %APPEND% api-gw-toc.zeekrlife.com
+"""
+
 # ─────────────────────────────── Egern ───────────────────────────────
 egern = f"""# ══════════════════════════════════════════════════════════════════════
 # 极氪签到 · Egern **模块** 
@@ -395,6 +439,7 @@ FILES = {
     "loon.plugin": loon_plugin,
     "loon-snippet.conf": loon_snippet,
     "stash.yaml": stash,
+    "shadowrocket.conf": sr,
     "egern.yaml": egern,
     "qinglong.md": ql,
 }
@@ -402,7 +447,7 @@ FILES = {
 if __name__ == "__main__":
     for name, text in FILES.items():
         p = OUT / name
-        p.write_text(text, encoding="utf-8")
+        p.write_text(text, encoding="utf-8", newline="\n")
         bad = text.count("\\\\/") + text.count("\\\\.")
         print(
             f"写入 {p} ({len(text)} 字节) 占位符 {text.count(PH)} 处"

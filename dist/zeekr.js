@@ -1,6 +1,6 @@
 /**
  * 极氪汽车每日自动签到 · 多客户端通用版
- * 适用：Quantumult X（[task_local]）/ Loon / Stash / Surge / Node.js / 青龙（单账号）
+ * 适用：Quantumult X（[task_local]）/ Loon / Stash / Surge / Shadowrocket（小火箭）/ Node.js / 青龙（单账号）
  * 零依赖：SHA1、base64 全部用纯 JS 实现，不依赖 crypto / Buffer / fetch
  *
  * ── 用法 ──────────────────────────────────────────────────────────────
@@ -10,6 +10,7 @@
  *      Loon  : argument="ZEEKR_TOKEN=*** xxx,ZEEKR_TAG=凌晨场"
  *      Stash : argument: '{"ZEEKR_TOKEN":"Bearer xxx","ZEEKR_TAG":"凌晨场"}'
  *      Surge : argument=%ZEEKR_TOKEN%;%ZEEKR_TAG% 或 argument="ZEEKR_TOKEN=*** xxx"
+ *      SR    : argument=ZEEKR_TOKEN=***%20xxx&ZEEKR_TAG=凌晨场（空格建议 URL 编码 %20）
  * 2b) 或者完全不填 Token —— 配一条抓取规则（见 configs/），打开极氪 App 点一下：
  *      手机端自动把 Authorization 存进客户端持久化存储（键名 zeekr_val），
  *      并弹一条通知；通知里带完整 Token，**青龙没法自动抓，复制那行过去即可**。
@@ -45,7 +46,7 @@ var ZEEKR_DEFAULT_CONFIG = {
  * 依赖注入：RT = { platform, env, http(), notify(), log(), finish() }
  * ========================================================================== */
 
-var ZEEKR_PORT_VERSION = "3.5.1";
+var ZEEKR_PORT_VERSION = "3.5.2";
 /* 签名密钥由 build.py 从本地 checkin.mjs 抽取后注入（避免密钥出现在源码/终端里被安全屏蔽器打码） */
 var ZEEKR_SECRET = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCz09z6e9WOcNq+nUMX8Vq1Xe2EmJxuR3XbturefioF)E(Fl";
 var ZEEKR_BASE = "https://api-gw-toc.zeekrlife.com";
@@ -1597,14 +1598,19 @@ async function zeekrMain(RT) {
   }
 }
 
-/* ================= 运行时适配（QX / Loon / Stash / Surge / Node） ============ */
+/* ============ 运行时适配（QX / Loon / Stash / Surge / Shadowrocket / Node） ============ */
 
 (function () {
   var isNode =
     typeof process !== "undefined" &&
     process.versions &&
     !!process.versions.node;
+  // Shadowrocket 用 $rocket 标识自己（社区脚本库 chavyleung/Env.js 同款判断）。
+  // 部分 SR 版本也提供 $task，但请求语义与 QX 不一定相同，这里显式排除：
+  // SR 一律走原生 $httpClient。
+  var isShadowrocket = typeof $rocket !== "undefined";
   var hasTask =
+    !isShadowrocket &&
     typeof $task !== "undefined" && $task && typeof $task.fetch === "function";
   var hasHttpClient =
     typeof $httpClient !== "undefined" && $httpClient !== null;
@@ -1618,6 +1624,7 @@ async function zeekrMain(RT) {
     )
       platform = "Stash";
     else if (typeof $loon !== "undefined") platform = "Loon";
+    else if (isShadowrocket) platform = "Shadowrocket";
     else platform = "Loon/Stash/Surge";
   } else if (!isNode) platform = "未知客户端";
 
@@ -1739,10 +1746,14 @@ async function zeekrMain(RT) {
         if (o.timeoutMs) {
           // Loon 的 $httpClient.timeout 单位是毫秒（默认 5000）。
           // Surge / Stash 沿用秒。传成 20 时 Loon 会在 20 毫秒就报 Request timeout。
-          req.timeout =
-            platform === "Loon"
-              ? Math.max(1, Math.round(o.timeoutMs))
-              : Math.max(1, Math.round(o.timeoutMs / 1000));
+          // Shadowrocket 的 $httpClient.timeout 单位官方没有明确说明（Surge 兼容层
+          // 一般按秒），为避免猜错单位把 20 秒传成 20 毫秒，这里不传，用客户端
+          // 默认超时；单次运行的兜底交给 cron 的 timeout 参数。
+          if (platform === "Loon") {
+            req.timeout = Math.max(1, Math.round(o.timeoutMs));
+          } else if (platform !== "Shadowrocket") {
+            req.timeout = Math.max(1, Math.round(o.timeoutMs / 1000));
+          }
         }
         var fn =
           String(o.method || "GET").toUpperCase() === "GET"

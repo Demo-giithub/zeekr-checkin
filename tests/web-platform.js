@@ -53,7 +53,7 @@ async function runWrapper(kind, env, stored, request) {
   const calls=[],logs=[],notifications=[],writes=[];
   const data={zeekr_val:stored,zeekr_cap_last:String(Date.now())};
   const c=sandbox(logs);
-  const template=fs.readFileSync(path.join(root,'tpl',kind+'.js'),'utf8').replace('/*__CORE__*/',core+'\nzeekrSleep = async function () {};');
+  const template=fs.readFileSync(path.join(root,'tpl',(kind==='shadowrocket'?'classic':kind)+'.js'),'utf8').replace('/*__CORE__*/',core+'\nzeekrSleep = async function () {};');
   const storage={get:k=>data[k],set:(k,v)=>{data[k]=v;writes.push(k);},read:k=>data[k],write:(v,k)=>{data[k]=v;writes.push(k);return true;}};
   const parameters={MODE:'all',STEPS:'12345',APPVER:'5.0.5',NOTIFY:'0',CAPSHOW:'0',...env};
   if(kind==='egern') {
@@ -61,6 +61,18 @@ async function runWrapper(kind, env, stored, request) {
     const http={};
     for(const method of ['get','post','put']) http[method]=async(url,o)=>({status:200,text:async()=>JSON.stringify(offlineResponse({...o,url,method:method.toUpperCase()},calls))});
     await c.entry({env:parameters,storage,request,notify:n=>notifications.push(n),http});
+  } else if(kind==='shadowrocket') {
+    // Shadowrocket 运行时：$rocket 标识；部分版本同时暴露 $task，
+    // 这里故意放一个会抛错的 $task.fetch，验证经典模板不会误走 QX 请求路径。
+    c.$rocket={};
+    c.$task={fetch:()=>{throw new Error('$task.fetch must not be used under Shadowrocket')}};
+    c.$argument=Object.keys(parameters).map(k=>k+'='+encodeURIComponent(parameters[k])).join('&');
+    c.$persistentStore=storage;
+    if(request)c.$request=request;
+    c.$notification={post:(title,subtitle,body)=>notifications.push({title,body})};
+    c.$httpClient={};
+    for(const method of ['get','post'])c.$httpClient[method]=(req,cb)=>cb(null,{status:200},JSON.stringify(offlineResponse(req,calls)));
+    await new Promise((resolve,reject)=>{c.$done=resolve;try{vm.runInContext(template,c);}catch(e){reject(e);}});
   } else {
     c.$argument=parameters;c.$persistentStore=storage;c.$loon={};
     if(request)c.$request=request;
@@ -71,6 +83,21 @@ async function runWrapper(kind, env, stored, request) {
   }
   return {calls,logs,notifications,writes,data};
 }
+test('Shadowrocket wrapper identifies platform and never uses $task/timeout',async()=>{
+  const web=fixture('WEB_PC');
+  const r=await runWrapper('shadowrocket',{TOKEN:web,MODE:'all',STEPS:'12345',APPVER:'5.0.5',NOTIFY:'0'},null);
+  assert.ok(r.calls.length>=4,'real wrapper runs core');
+  assert.ok(r.logs.some(x=>x.includes('客户端: Shadowrocket')),'platform identified as Shadowrocket');
+  assert.ok(r.calls.every(q=>!('timeout' in q)),'no $httpClient timeout under Shadowrocket');
+});
+test('Shadowrocket capture stores token and notifies once',async()=>{
+  const web=fixture('WEB_PC');
+  const r=await runWrapper('shadowrocket',{},null,{headers:{Authorization:web,Device_ID:'SR-DEVICE'},method:'GET',url:'https://offline.invalid/capture'});
+  assert.equal(JSON.parse(r.data.zeekr_val).authorization,web);
+  assert.equal(r.notifications.length,1,'capture notification');
+  assert.equal(r.calls.length,0,'capture never runs business flow');
+  assert.ok(!r.logs.join('\n').includes(web),'no credential logs');
+});
 for(const kind of ['classic','egern']) {
   for(const key of ['ZEEKR_TOKEN','TOKEN'])test(kind+' explicit '+key+' wins over stored app credential',async()=>{
     const web=fixture('WEB_PC'),app=fixture('IOS');

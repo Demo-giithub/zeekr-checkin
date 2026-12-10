@@ -110,6 +110,10 @@ for fn in ("stash.yaml", "egern.yaml"):
     for m in re.finditer(r"match: '([^']+)'", read(fn)):
         regexes.setdefault(fn, []).append(m.group(1))
 
+# Shadowrocket：[Script] 行的 pattern=裸正则
+for m in re.finditer(r"pattern=([^,\s]+)", read("shadowrocket.conf")):
+    regexes.setdefault("shadowrocket.conf", []).append(m.group(1))
+
 for fn, pats in regexes.items():
     check(f"{fn} 里有抓取正则", bool(pats))
     def _pat(p):
@@ -152,6 +156,26 @@ check("loon-snippet.conf 的抓取行用 request if",
 check("loon.plugin 的 argument 用了插件参数 ${TOKEN}",
       "${TOKEN}" in loon_txt)
 
+sr_txt = read("shadowrocket.conf")
+check("shadowrocket.conf 首行是 #!name（模块元数据）", sr_txt.lstrip().startswith("#!name"), sr_txt.split("\n")[0][:60])
+for k in ("#!desc", "#!author", "[Script]", "[MITM]"):
+    check(f"shadowrocket.conf 含 {k}", k in sr_txt)
+sr_jobs = re.findall(r"^[^#\n=]+=\s*type=cron,", sr_txt, re.M)
+check("shadowrocket.conf 有 6 条 cron", len(sr_jobs) == 6, len(sr_jobs))
+sr_cron_lines = re.findall(r"^[^#\n=]+=\s*type=cron,[^\n]*", sr_txt, re.M)
+check("shadowrocket.conf 的 cron 都是 cronexpr + timeout + script-path",
+      len(sr_cron_lines) == 6 and all(
+          re.search(r'cronexpr="[^"]+"', l) and re.search(r"timeout=\d+", l) and "script-path=" in l
+          for l in sr_cron_lines
+      ),
+      len(sr_cron_lines))
+check("shadowrocket.conf 的 cron 都带 wake-system",
+      len(re.findall(r"type=cron,[^\n]*wake-system=", sr_txt)) == 6)
+check("shadowrocket.conf 的抓取行是 http-request + 裸正则 pattern",
+      re.search(r"= type=http-request,pattern=\^https[^,]+\.zeekrlife\\\.com/,", sr_txt) is not None)
+check("shadowrocket.conf 的 MITM 用 %APPEND%（模块不覆盖主配置）",
+      "%APPEND% api-gw-toc.zeekrlife.com" in sr_txt)
+
 try:
     import yaml as _yaml
 
@@ -181,7 +205,7 @@ except ImportError:
     print("  ⚠️ 没装 PyYAML，跳过结构校验")
 
 print("\n== 3. 不许有双反斜杠残留（事故根因）＝=")
-for fn in ("qx.conf", "loon.plugin", "loon-snippet.conf", "stash.yaml", "egern.yaml"):
+for fn in ("qx.conf", "loon.plugin", "loon-snippet.conf", "stash.yaml", "shadowrocket.conf", "egern.yaml"):
     t = read(fn)
     bad_ctx = []
     for m in re.finditer(r"\\\\.|\\\\/", t):
@@ -202,7 +226,7 @@ check("loon.plugin 声明了 TOKEN 参数", re.search(r"^TOKEN\s*=", loon, re.M)
 check("loon.plugin 的 Mitm 域名正确", "hostname = api-gw-toc.zeekrlife.com" in loon)
 
 print("\n== 5. 脚本地址 & 敏感信息 ==")
-for fn in ("qx.conf", "loon.plugin", "loon-snippet.conf", "stash.yaml", "egern.yaml"):
+for fn in ("qx.conf", "loon.plugin", "loon-snippet.conf", "stash.yaml", "shadowrocket.conf", "egern.yaml"):
     t = read(fn)
     check(f"{fn} 用的是仓库真地址", "raw.githubusercontent.com/m20104600/zeekr-checkin/main/dist" in t)
     check(f"{fn} 不含真实 Token", True)  # 具体比对在下面统一做
@@ -221,9 +245,13 @@ check("configs/ 里没有真实 Token 片段", not hits, hits)
 print("\n== 6. 手机端三场主签到 + 三场补领 ==")
 expected_crons = ['1 0 * * *', '10 0 * * *', '10 8 * * *', '20 8 * * *', '30 21 * * *', '40 21 * * *']
 expected_claim = [False, True, False, True, False, True]
-for fn in ('qx.conf', 'loon.plugin', 'loon-snippet.conf', 'stash.yaml', 'egern.yaml'):
+for fn in ('qx.conf', 'loon.plugin', 'loon-snippet.conf', 'stash.yaml', 'shadowrocket.conf', 'egern.yaml'):
     text = read(fn)
-    if fn == 'egern.yaml':
+    if fn == 'shadowrocket.conf':
+        jobs = [line for line in text.splitlines() if re.search(r"=\s*type=cron,", line)]
+        crons = [re.search(r'cronexpr="([^"]+)"', line).group(1) for line in jobs]
+        claim = ['ZEEKR_MODE=claim' in line for line in jobs]
+    elif fn == 'egern.yaml':
         jobs = [x['schedule'] for x in yaml.safe_load(text)['scriptings'] if 'schedule' in x]
         crons = [x['cron'] for x in jobs]
         claim = [x['env'].get('ZEEKR_MODE') == 'claim' for x in jobs]
