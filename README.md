@@ -59,6 +59,18 @@ https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/configs/surge-cap
 
 手动编辑配置时，共用脚本也支持 `ZEEKR_CAPTURE=false`；Loon/Surge 通过抓取脚本的 `argument` 传入，QX 通过抓取 URL 的 `#ZEEKR_CAPTURE=false` 传入。仅对抓取上下文生效。没有配置或占位符未展开时默认开启，不复用历史 `CAPON/CAPOFF` 残值。
 
+## 小火箭（Shadowrocket）日志与排查
+
+脚本的 `console.log` 输出在小火箭 App 自己的 **VPN 日志**里（不是 iOS 系统 VPN 日志）。查看方法（2.2.69 实测）：
+
+1. 小火箭 → **设置** → **诊断** → 打开 **启动日志记录**
+2. 返回设置 → 点 **VPN 日志** → 选带时间的日志文件
+3. 里面能看到脚本打印：`客户端: Shadowrocket`、`✅ 签到成功`、`🚶 步数上报成功: N 步`、`🏁 本次领取…`，以及 `❌ 缺少 Token`、`登录已失效`、`self type check failed` 等错误行
+
+- 旧版本可能显示为「设置 → 日志 / 调试日志」。
+- 日志只保留当前会话，排查时开着日志再操作一次；抓取调试可把抓取行的 `argument` 改成 `ZEEKR_CAPDEBUG=true`。
+- 日志不会打印完整 Token（只显示账号与有效期），完整 Token 只在抓取通知里。
+
 ## 快速开始
 
 ### 1. 配客户端
