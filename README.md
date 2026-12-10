@@ -239,6 +239,7 @@ https://gh-proxy.com/https://raw.githubusercontent.com/Demo-giithub/zeekr-checki
 | 抓不到 Token | 确认 VPN 连接、模块启用、HTTPS 解密与证书信任、`api-gw-toc.zeekrlife.com` 在 MITM 列表；用 `ZEEKR_CAPDEBUG=true` 看是否命中 |
 | 报 `self type check failed` | 跑的是旧版脚本（v3.5.2 及以前）。刷新脚本（URL 加 `?v=353` 或删除重加），确认版本为 v3.5.3 |
 | 没有任何日志/脚本没执行 | 模块开关 → 全局路由=配置 → 顶部「使用配置/编译配置」→ App 留前台 1~2 分钟 → 换具体 cronexpr → 手机浏览器确认脚本 URL 能打开 |
+| 日志看不到，想直接确认 Token | 用自检脚本 [`tools/token-check.js`](tools/token-check.js)：挂一条临时 cron 跑一次，通知里显示账号、有效期和完整 Token（并自动复制到剪贴板） |
 | jsDelivr 还是旧版 | 调用 purge 刷新：`https://purge.jsdelivr.net/gh/Demo-giithub/zeekr-checkin@main/dist/zeekr.js`，或临时改用 raw / 带 `?v=` 的地址 |
 | 想看当前脚本版本 | 脚本内 `ZEEKR_PORT_VERSION`；v3.5.3 的 SHA256 为 `9edd9707fcb087a89827bcc2173e21cfc755cbf1af9b8fbcf17b74b7e7ef5483` |
 
