@@ -2,7 +2,7 @@
 new Env("极氪签到·早间场");
 cron: 10 8 * * *
 10 8 * * * zeekr_0810_all.js
-青龙订阅适配 v3.5.2；默认时区 UTC+8。
+青龙订阅适配 v3.5.3；默认时区 UTC+8。
 生成文件，请勿直接修改；时间在青龙定时任务中编辑。
 */
 /**
@@ -52,7 +52,7 @@ var ZEEKR_QL_SCHEDULE = {"mode": "all", "tag": "早间场"};
  * 依赖注入：RT = { platform, env, http(), notify(), log(), finish() }
  * ========================================================================== */
 
-var ZEEKR_PORT_VERSION = "3.5.2";
+var ZEEKR_PORT_VERSION = "3.5.3";
 /* 签名密钥由 build.py 从本地 checkin.mjs 抽取后注入（避免密钥出现在源码/终端里被安全屏蔽器打码） */
 var ZEEKR_SECRET = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCz09z6e9WOcNq+nUMX8Vq1Xe2EmJxuR3XbturefioF)E(Fl";
 var ZEEKR_BASE = "https://api-gw-toc.zeekrlife.com";

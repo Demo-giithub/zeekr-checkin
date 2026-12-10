@@ -317,6 +317,8 @@ python3 tests/configs-check.py  # 需 PyYAML
 
 ## 更新记录
 
+- 2026-12-10 · v3.5.3：修复小火箭下 HTTP 请求报 **`self type check failed for Objective-C instance method`** —— `$httpClient.get/post` 是 Objective-C 桥接方法，取出后直接调用会丢失 `self`，改用 `fn.call($httpClient, ...)` 绑定；新增回归测试锁死 this 绑定。其他客户端行为不变，只刷新脚本即可。
+
 - 2026-12-10 · v3.5.2：新增 **Shadowrocket（小火箭）** 支持 —— `[Script]` 模块文件 `configs/shadowrocket.conf`（抓取 + 六条 `cronexpr` 定时，`wake-system` 到点唤醒），经典脚本识别 `$rocket` 并固定走原生 `$httpClient`（不误用 `$task`），cron/抓取/通知/持久化存储全链路已离线回归。其他客户端行为不变，刷新脚本即可，无需重导配置。
 
 - 2026-12-09 · v3.5.1：能量球积攒默认关闭，待领能量球不再等待 2000g；已有显式 `WALKTHRESHOLD` 配置仍生效。需要积攒时可设置为 `2000`；六场定时不变，刷新脚本即可，无需重导配置。

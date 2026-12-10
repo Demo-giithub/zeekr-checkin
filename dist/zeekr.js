@@ -46,7 +46,7 @@ var ZEEKR_DEFAULT_CONFIG = {
  * 依赖注入：RT = { platform, env, http(), notify(), log(), finish() }
  * ========================================================================== */
 
-var ZEEKR_PORT_VERSION = "3.5.2";
+var ZEEKR_PORT_VERSION = "3.5.3";
 /* 签名密钥由 build.py 从本地 checkin.mjs 抽取后注入（避免密钥出现在源码/终端里被安全屏蔽器打码） */
 var ZEEKR_SECRET = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCz09z6e9WOcNq+nUMX8Vq1Xe2EmJxuR3XbturefioF)E(Fl";
 var ZEEKR_BASE = "https://api-gw-toc.zeekrlife.com";
@@ -1763,7 +1763,11 @@ async function zeekrMain(RT) {
           reject(new Error("当前客户端不支持该请求方法"));
           return;
         }
-        fn(req, function (err, resp, data) {
+        // 小火箭的 $httpClient.get/post 是 Objective-C 桥接方法，必须以
+        // $httpClient 作为 this 调用。取出来直接 fn(req, cb) 会让 this 变成
+        // 全局对象，小火箭报 "self type check failed for Objective-C instance method"。
+        // Surge/Loon/Stash 不依赖 this，统一用 call 绑定无副作用。
+        fn.call($httpClient, req, function (err, resp, data) {
           if (err) {
             reject(new Error("请求失败: " + err));
             return;

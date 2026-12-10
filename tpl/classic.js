@@ -207,7 +207,11 @@ var ZEEKR_DEFAULT_CONFIG = {
           reject(new Error("当前客户端不支持该请求方法"));
           return;
         }
-        fn(req, function (err, resp, data) {
+        // 小火箭的 $httpClient.get/post 是 Objective-C 桥接方法，必须以
+        // $httpClient 作为 this 调用。取出来直接 fn(req, cb) 会让 this 变成
+        // 全局对象，小火箭报 "self type check failed for Objective-C instance method"。
+        // Surge/Loon/Stash 不依赖 this，统一用 call 绑定无副作用。
+        fn.call($httpClient, req, function (err, resp, data) {
           if (err) {
             reject(new Error("请求失败: " + err));
             return;

@@ -71,14 +71,22 @@ async function runWrapper(kind, env, stored, request) {
     if(request)c.$request=request;
     c.$notification={post:(title,subtitle,body)=>notifications.push({title,body})};
     c.$httpClient={};
-    for(const method of ['get','post'])c.$httpClient[method]=(req,cb)=>cb(null,{status:200},JSON.stringify(offlineResponse(req,calls)));
+    // 小火箭的 $httpClient.get/post 是 ObjC 桥接方法，必须保证调用时 this === $httpClient；
+    // 这里直接断言，复现 "self type check failed for Objective-C instance method"。
+    for(const method of ['get','post'])c.$httpClient[method]=function(req,cb){
+      assert.equal(this,c.$httpClient,'$httpClient self binding preserved');
+      cb(null,{status:200},JSON.stringify(offlineResponse(req,calls)));
+    };
     await new Promise((resolve,reject)=>{c.$done=resolve;try{vm.runInContext(template,c);}catch(e){reject(e);}});
   } else {
     c.$argument=parameters;c.$persistentStore=storage;c.$loon={};
     if(request)c.$request=request;
     c.$notify=(title,subtitle,body)=>notifications.push({title,body});
     c.$httpClient={};
-    for(const method of ['get','post'])c.$httpClient[method]=(req,cb)=>cb(null,{status:200},JSON.stringify(offlineResponse(req,calls)));
+    for(const method of ['get','post'])c.$httpClient[method]=function(req,cb){
+      assert.equal(this,c.$httpClient,'$httpClient self binding preserved');
+      cb(null,{status:200},JSON.stringify(offlineResponse(req,calls)));
+    };
     await new Promise((resolve,reject)=>{c.$done=resolve;try{vm.runInContext(template,c);}catch(e){reject(e);}});
   }
   return {calls,logs,notifications,writes,data};
