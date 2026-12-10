@@ -59,18 +59,6 @@ https://raw.githubusercontent.com/m20104600/zeekr-checkin/main/configs/surge-cap
 
 手动编辑配置时，共用脚本也支持 `ZEEKR_CAPTURE=false`；Loon/Surge 通过抓取脚本的 `argument` 传入，QX 通过抓取 URL 的 `#ZEEKR_CAPTURE=false` 传入。仅对抓取上下文生效。没有配置或占位符未展开时默认开启，不复用历史 `CAPON/CAPOFF` 残值。
 
-## 小火箭（Shadowrocket）日志与排查
-
-脚本的 `console.log` 输出在小火箭 App 自己的 **VPN 日志**里（不是 iOS 系统 VPN 日志）。查看方法（2.2.69 实测）：
-
-1. 小火箭 → **设置** → **诊断** → 打开 **启动日志记录**
-2. 返回设置 → 点 **VPN 日志** → 选带时间的日志文件
-3. 里面能看到脚本打印：`客户端: Shadowrocket`、`✅ 签到成功`、`🚶 步数上报成功: N 步`、`🏁 本次领取…`，以及 `❌ 缺少 Token`、`登录已失效`、`self type check failed` 等错误行
-
-- 旧版本可能显示为「设置 → 日志 / 调试日志」。
-- 日志只保留当前会话，排查时开着日志再操作一次；抓取调试可把抓取行的 `argument` 改成 `ZEEKR_CAPDEBUG=true`。
-- 日志不会打印完整 Token（只显示账号与有效期），完整 Token 只在抓取通知里。
-
 ## 快速开始
 
 ### 1. 配客户端
@@ -135,6 +123,126 @@ Egern「抓取 Token」开启时才抓取、存储和通知；关闭时连调试
 超时能放宽的客户端（Loon 600s / Stash 420s / Egern 600s / 青龙 420s+）可以只用
 3 条 cron + `POLL=1`，脚本自己轮询到领完（单次约 3~5 分钟）。
 **QX 的脚本执行上限约 30 秒且不可配置，别用 `POLL=1`。**
+
+---
+
+## 小火箭（Shadowrocket）：从零配置、验证与排查
+
+小火箭从 2.1.62 起支持 Surge 脚本，本仓库的 `zeekr.js` 可直接运行。`configs/shadowrocket.conf` 是模块文件：一条抓 Token 规则 + 六条 `cronexpr` 定时 + `%APPEND%` MITM，不用手写 cron。以下步骤按 2.2.69 实测。
+
+### 1. 添加模块
+
+小火箭 → **配置 → 模块 → 右上角 `+`**，粘贴模块地址（本仓库）：
+
+```
+https://cdn.jsdelivr.net/gh/Demo-giithub/zeekr-checkin@main/configs/shadowrocket.conf
+```
+
+备用地址（jsDelivr 节点不通时）：
+
+```
+https://fastly.jsdelivr.net/gh/Demo-giithub/zeekr-checkin@main/configs/shadowrocket.conf
+https://gh-proxy.com/https://raw.githubusercontent.com/Demo-giithub/zeekr-checkin/main/configs/shadowrocket.conf
+```
+
+也可以「新建模块」把 [`configs/shadowrocket.conf`](configs/shadowrocket.conf) 全文粘贴（共 49 行，最后一行是 `hostname = %APPEND% api-gw-toc.zeekrlife.com`）。添加后模块列表出现「极氪签到」并处于启用状态。
+
+> 必须加在 **配置 → 模块 → +**；加到「配置」页会提示「错误的 URL」。
+
+### 2. 开启 HTTPS 解密（两步）
+
+第一步，在小火箭里生成并安装证书：
+
+1. 小火箭 → **配置** → 当前使用的配置文件右侧 **`ⓘ`**
+2. → **HTTPS 解密** → **证书 → 生成新的 CA 证书**（已有可跳过）
+3. → **安装证书**，系统提示安装描述文件
+
+第二步，在 iOS 设置里安装并信任：
+
+1. 设置 → 顶部「已下载描述文件」→ 右上角 **安装**（输锁屏密码）；没有该入口就去 **设置 → 通用 → VPN与设备管理** 找到小火箭证书安装（要点两次「安装」）
+2. 设置 → 通用 → 关于本机 → 拉到底 → **证书信任设置** → 打开小火箭那一项
+
+> 「证书信任设置」里找不到小火箭，说明描述文件没装成功，回小火箭重新生成再安装。
+
+### 3. 抓取 Token
+
+前提：**小火箭 VPN 已连接**、模块已启用、全局路由为「配置」。
+
+1. 把极氪 App 从后台完全划掉，重新打开
+2. 在 App 里点几下（首页、我的、消息）
+3. 几秒内应收到通知 **「✅ 极氪 Token 已自动保存」**，正文带账号、有效期和完整 Token
+
+抓不到时：把模块里「极氪抓Token」那行的 `argument=ZEEKR_CAPTURE=true` 改成 `argument=ZEEKR_CAPDEBUG=true`，保存后重开极氪 App——弹「带 Authorization ✓」+「已存入 ✓」说明抓到了；弹「没有 Authorization ✗」就多点几个页面；一条都不弹说明 MITM 没生效。
+
+### 4. Token 存放位置
+
+抓取成功后写入小火箭持久化存储，键名 `zeekr_val`，值形如：
+
+```json
+{"authorization":"Bearer eyJ...","device_id":"...","ts":1700000000000}
+```
+
+这是小火箭私有存储，**没有界面能直接翻看**；日志只显示账号、有效期、「已存入 ✓」，**故意不打印完整 Token**。完整 Token 只在抓取通知里。看不到 Token 不影响使用，定时任务会自动读取。
+
+### 5. 全局路由
+
+建议选 **配置**（不必选「代理」）：MITM / 重写 / 脚本在 VPN 层处理，与最终走代理还是直连无关；极氪是国内服务，走直连更快、更少风控。可选在当前配置 `[Rule]` 靠前位置加 `DOMAIN-SUFFIX,zeekrlife.com,DIRECT`。
+
+### 6. 验证（主动触发一次）
+
+小火箭没有「立即运行」按钮，用临时 cron 主动触发：
+
+1. 配置 → 模块 → `+` → 新建模块，粘贴：
+
+```
+[Script]
+极氪立即执行 = type=cron,cronexpr="* * * * *",script-path=https://cdn.jsdelivr.net/gh/Demo-giithub/zeekr-checkin@main/dist/zeekr.js?v=353,timeout=60,wake-system=true,argument=ZEEKR_MODE=sign&ZEEKR_TAG=手动测试,enable=true
+```
+
+- `* * * * *` 每分钟一次；也可改成下一分钟的具体时间（如 `cronexpr="35 16 * * *"`），只跑一次
+- `ZEEKR_MODE=sign`：签到 + 步数 + 任务，不动领取
+- `?v=353`：绕过小火箭对旧脚本的本地缓存
+
+2. 把小火箭留在前台等 1~2 分钟（iOS 后台调度可能挂起）
+3. 看通知或日志；验证完**删除/停用这个测试模块**
+
+预期：`客户端: Shadowrocket`、`✅ 签到成功`、`🚶 步数上报成功: N 步`；正式模式还会显示 `🏁 本次领取…`。
+
+### 7. 正式定时
+
+模块自带六条（北京时间）：
+
+| 场次 | 全流程 | 补领（10 分钟后） |
+|---|---|---|
+| 凌晨场 | 00:01 | 00:10 |
+| 早间场 | 08:10 | 08:20 |
+| 晚间场 | 21:30 | 21:40 |
+
+保持小火箭 VPN 连接；iOS 可能延迟调度。想一次跑完（约 3~5 分钟）：cron 的 `argument` 加 `ZEEKR_POLL=1`，`timeout` 提到 420。
+
+### 8. 日志与排查
+
+脚本的 `console.log` 输出在小火箭 App 自己的 **VPN 日志**里（不是 iOS 系统 VPN 日志）。查看方法（2.2.69 实测）：
+
+1. 小火箭 → **设置** → **诊断** → 打开 **启动日志记录**
+2. 返回设置 → 点 **VPN 日志** → 选带时间的日志文件
+3. 里面能看到：`客户端: Shadowrocket`、`✅ 签到成功`、`🚶 步数上报成功: N 步`、`🏁 本次领取…`，以及 `❌ 缺少 Token`、`登录已失效`、`self type check failed` 等错误行
+
+- 旧版本可能显示为「设置 → 日志 / 调试日志」；日志只保留当前会话，排查时开着日志再操作一次。
+- 日志不打印完整 Token（只显示账号与有效期）。
+
+#### 常见问题
+
+| 现象 | 处理 |
+|---|---|
+| 添加模块提示「错误的 URL」 | 手机访问 raw 被 DNS 污染或加错位置：换 jsDelivr / fastly / gh-proxy，或「新建模块」粘贴内容；务必加在「配置 → 模块 → +」 |
+| 抓不到 Token | 确认 VPN 连接、模块启用、HTTPS 解密与证书信任、`api-gw-toc.zeekrlife.com` 在 MITM 列表；用 `ZEEKR_CAPDEBUG=true` 看是否命中 |
+| 报 `self type check failed` | 跑的是旧版脚本（v3.5.2 及以前）。刷新脚本（URL 加 `?v=353` 或删除重加），确认版本为 v3.5.3 |
+| 没有任何日志/脚本没执行 | 模块开关 → 全局路由=配置 → 顶部「使用配置/编译配置」→ App 留前台 1~2 分钟 → 换具体 cronexpr → 手机浏览器确认脚本 URL 能打开 |
+| jsDelivr 还是旧版 | 调用 purge 刷新：`https://purge.jsdelivr.net/gh/Demo-giithub/zeekr-checkin@main/dist/zeekr.js`，或临时改用 raw / 带 `?v=` 的地址 |
+| 想看当前脚本版本 | 脚本内 `ZEEKR_PORT_VERSION`；v3.5.3 的 SHA256 为 `9edd9707fcb087a89827bcc2173e21cfc755cbf1af9b8fbcf17b74b7e7ef5483` |
+
+> 本 fork 的模块/脚本地址指向 `Demo-giithub/zeekr-checkin`；使用上游原版时把 `Demo-giithub` 换成对应仓库即可。
 
 ---
 
